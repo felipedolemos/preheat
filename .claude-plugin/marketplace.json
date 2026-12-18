@@ -1,0 +1,25 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "preheat",
+  "version": "1.0.0",
+  "description": "Preheat your 5-hour rolling AI quota window before you pour your coffee.",
+  "owner": {
+    "name": "Felipe Lemos"
+  },
+  "plugins": [
+    {
+      "name": "preheat",
+      "description": "Detect rolling 5-hour AI quota plans, analyze your workday start patterns, and schedule a native morning preheat ping for Claude Code, Codex, and Antigravity.",
+      "version": "1.0.0",
+      "author": {
+        "name": "Felipe Lemos"
+      },
+      "category": "productivity",
+      "source": "./",
+      "homepage": "https://github.com/felipedolemos/preheat",
+      "skills": [
+        "./skills/preheat"
+      ]
+    }
+  ]
+}

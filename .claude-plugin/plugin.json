@@ -1,0 +1,22 @@
+{
+  "name": "preheat",
+  "version": "1.0.0",
+  "description": "Preheat your 5-hour rolling AI quota window before your workday starts so your limit resets mid-morning instead of locking you out at peak flow.",
+  "author": {
+    "name": "Felipe Lemos"
+  },
+  "homepage": "https://github.com/felipedolemos/preheat",
+  "repository": "https://github.com/felipedolemos/preheat",
+  "license": "MIT",
+  "keywords": [
+    "claude-code",
+    "codex",
+    "antigravity",
+    "quota",
+    "rate-limit",
+    "5-hour-limit",
+    "schedule",
+    "automation",
+    "productivity"
+  ]
+}
