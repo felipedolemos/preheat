@@ -27,25 +27,26 @@ Claude Code is the primary platform for **Preheat**. Consumer and seat-based Cla
 
 ## 2. Scheduling Options (Best → Fallback)
 
-### Option A (Recommended): Native Cloud Scheduled Task (`RemoteTrigger` / `/schedule`)
+### Option A (Recommended — Cloud, Sleep-Proof): Native Cloud Scheduled Task (`RemoteTrigger` / `/schedule`)
 
 **Why this is the gold standard for Claude Code:**
 - Runs on **Anthropic's cloud infrastructure** (`claude.ai/code/scheduled`).
-- Fires reliably at 5:30 AM **even when your laptop lid is closed or powered off**.
-- Draws from your Pro/Max/Team subscription pool — immediately starting your 5-hour rolling window!
+- Fires reliably at 5:30 AM **even when your laptop lid is closed or completely powered off**.
+- Available on **Pro, Max, Team, and Enterprise** plans (the exact plans with rolling 5-hour windows).
+- Draws directly from your **shared 5-hour rolling quota pool** — starting your rolling timer automatically!
+- **No GitHub repository required**: Repository attachment is optional for cloud scheduled tasks, so a minimal warm-up prompt doesn't need to clone or scan any repo.
 
 #### If `RemoteTrigger` Tool Is Available in Your Session
 Create the scheduled task directly (after user confirmation):
 - **Name**: `Preheat 5h Quota Window`
 - **Schedule / Cron**: Use the calculated 5-field cron expression in the user's timezone (for example, `30 5 * * 1-5` for 5:30 AM Mon–Fri).
-  - Note: Cloud scheduled tasks enforce a minimum 1-hour interval between runs; once-a-day schedules work cleanly.
-  - Cloud schedules count against your plan's daily cloud-run allowance (1 run/day is minimal).
+  - Note: Cloud scheduled tasks enforce a minimum 1-hour interval between runs and an account-wide ceiling (e.g., 100 scheduled runs/hour); once a day is well within limits.
 - **Model**: Prefer the lightest available model (e.g., Haiku) if selectable.
 - **Prompt**:
   ```text
   Preheat check-in: reply with "OK" and take no other actions or tool calls.
   ```
-- **Repository**: None needed (or avoid attaching a large repo so it doesn't waste tokens scanning files).
+- **Repository**: Leave unattached (optional) so it doesn't waste tokens cloning or scanning files.
 
 #### If Creating via CLI Slash Command (`/schedule`)
 Give the user the exact ready-to-run command:
@@ -120,7 +121,9 @@ python3 <skill_dir>/scripts/install_schedule.py \
 
 - **Do NOT use `/loop` or `CronCreate`** for morning preheating.
   - Those are **session-scoped**: they stop as soon as your terminal closes and automatically expire after 3 days.
-  - Use **Cloud Scheduled Tasks (`RemoteTrigger` / `/schedule`)**, **Desktop Scheduled Tasks**, or **OS `launchd`/`cron`** instead.
+- **Do NOT use GitHub Actions with `ANTHROPIC_API_KEY`** as a cloud workaround.
+  - API keys bill per token on Console/API billing and do **not** trigger your Claude Pro/Max 5-hour rolling subscription window.
+  - And never extract/paste personal OAuth tokens into third-party CI runners — use Anthropic's built-in **Cloud Scheduled Tasks (`RemoteTrigger` / `/schedule`)** instead!
 
 ---
 

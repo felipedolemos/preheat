@@ -25,7 +25,7 @@ Rolling 5-hour quota windows (Claude Pro/Max, ChatGPT Plus/Codex, Google AI Pro/
 2. **Workday Pattern Discovery** — Analyze local session timestamps (timestamps only; never prompt content) to detect when you typically start working and calculate the optimal preheat time using the **half-window rule**:
    `preheat_time = workday_start - (window_hours / 2)`
    *(Example: 8:00 AM start + 5h window → 5:30 AM preheat → fresh reset at 10:30 AM.)*
-3. **Native Schedule Setup** — Configure a lightweight morning ping using each platform's **native scheduler first** (with local `launchd`/`cron`/Task Scheduler fallback).
+3. **Cloud-First Native Schedule Setup** — Prefer **cloud-hosted native schedulers first** so the 5:30 AM warm-up fires reliably even when your laptop is closed/asleep, falling back to local native automations or OS `launchd`/`cron`/Task Scheduler only for always-on machines.
 
 ---
 
@@ -101,7 +101,7 @@ Before creating any schedule, present a concise summary showing:
 - **Active days** (e.g., `Mon–Fri` or `Daily`)
 - **Calculated preheat time** (`start - window/2`) and **predicted mid-morning reset time** (`preheat + window`)
 - **ASCII timeline** from `analyze_patterns.py`
-- **Recommended scheduler backend** for their platform (see Stage 3)
+- **Recommended scheduler backend** — **always default to cloud-hosted scheduling first** unless the user says they run an always-on machine (desktop, home server, VPS) or explicitly prefers local execution. Ask: *"Will your computer typically be asleep or closed at `<preheat_time>`?"* (If yes → use a **cloud** backend so it never misses a morning!)
 - **Warm-up prompt choice**:
   - *Minimal ping (default)*: `"Reply with OK."` — virtually zero token/weekly-cap impact
   - *Useful morning check-in (optional)*: e.g., a quick 3-bullet summary of open tasks or git status
@@ -110,7 +110,7 @@ Ask the user to confirm or tweak the time, days, prompt, or scheduling backend b
 
 ---
 
-## Stage 3: Install the Preheat Schedule (Native-First)
+## Stage 3: Install the Preheat Schedule (Cloud-First, Native-First)
 
 Read the platform-specific reference file for the user's chosen platform before executing Stage 3:
 
@@ -118,30 +118,38 @@ Read the platform-specific reference file for the user's chosen platform before 
 - **Codex** → Read [references/codex.md](./references/codex.md)
 - **Antigravity** → Read [references/antigravity.md](./references/antigravity.md)
 
+### Why Cloud-First Matters
+
+A local `cron`, `launchd`, or Desktop App schedule **cannot fire at 5:30 AM if your laptop lid is closed**. Catch-up runs on wake at 8:00 AM defeat the entire point of preheating. Always prefer a **cloud-hosted native scheduler** first, and reserve local schedulers for always-on desktops, servers, or explicit local preference.
+
+> **Do NOT suggest GitHub Actions + API keys** (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`) as a cloud workaround — API keys are pay-as-you-go and do **not** start consumer subscription 5-hour rolling windows.
+
 ### Scheduler Priority Order
 
 1. **Claude Code (Primary Focus)**
-   - **#1 Best — Native Cloud Scheduled Task (`RemoteTrigger` / `/schedule`)**: Runs on Anthropic's cloud (`claude.ai/code/scheduled`) even when your laptop lid is closed at 5:30 AM. Use the `RemoteTrigger` tool directly if available in your toolset, or guide the user through `/schedule` with the exact cron expression.
-   - **#2 — Claude Desktop Local Scheduled Task**: For always-on desktops using the Claude Desktop app.
-   - **#3 — OS Scheduler (`launchd` on macOS, `cron` on Linux, Task Scheduler on Windows)** via `scripts/install_schedule.py --provider claude --backend <launchd|cron|windows-task>`: Runs `claude -p "Reply with OK." --model haiku --max-turns 1 --no-session-persistence` from an empty `~/.preheat/workdir` so it consumes minimal tokens and doesn't pollute project transcripts.
+   - **#1 Best (Cloud, Sleep-Proof) — Native Cloud Scheduled Task (`RemoteTrigger` / `/schedule`)**: Runs on Anthropic's cloud (`claude.ai/code/scheduled`) even when your laptop is completely shut down. Available on Pro, Max, Team, and Enterprise, shares the exact same 5-hour rolling quota pool, and does **not** require attaching a repository. Use `RemoteTrigger` directly if available, or run `install_schedule.py --provider claude --backend claude-cloud` to produce the exact `/schedule` command.
+   - **#2 (Local, Always-On Machine) — Claude Desktop Local Scheduled Task**: For desktops kept awake with Claude Desktop open.
+   - **#3 (Local, Always-On Machine / Server) — OS Scheduler (`launchd` / `cron` / Task Scheduler)** via `scripts/install_schedule.py --provider claude --backend <launchd|cron|windows-task>`: Runs `claude -p "Reply with OK." --model haiku --max-turns 1 --no-session-persistence` from an empty `~/.preheat/workdir`.
    - **Never use `/loop` or `CronCreate`** for morning preheating — those are session-scoped (stop when the terminal exits and expire after 3 days).
 
-2. **Codex**
-   - **#1 — Native Codex App Automation**: Create `~/.codex/automations/preheat/automation.toml` via `scripts/install_schedule.py --provider codex --backend codex-app` (using RFC 5545 `RRULE`) and remind the user to verify/refresh it in the Codex app Automations sidebar.
-   - **#2 — OS Scheduler (`launchd` / `cron` / Task Scheduler)** via `scripts/install_schedule.py --provider codex --backend <launchd|cron|windows-task>`: Runs headless `codex exec` from `~/.preheat/workdir`.
+2. **Antigravity**
+   - **#1 Best (Cloud, Sleep-Proof) — Native Cloud Automation (Hosted Remote Agents on Antigravity Web)**: Available on personal **Google AI Pro** and **Google AI Ultra** (the exact plans with 5-hour rolling resets!). Runs in Google's cloud Remote Agents environment on `antigravity.google` even when your laptop is closed. Run `install_schedule.py --provider antigravity --backend antigravity-cloud` to output the exact setup payload and prompt for Antigravity Web `/automation`.
+   - **#2 (Local, Always-On Machine) — Native Local Scheduled Automation (`sidecar.json`)**: Create `~/.gemini/config/sidecars/preheat-quota/sidecar.json` via `scripts/install_schedule.py --provider antigravity --backend antigravity` (`"builtin": "schedule"`, `CRON_TZ=<IANA>`, `--reuse-conversation`, `"restart_policy": "always"`).
+   - **Guardrail**: Never edit `user_config.json` to auto-enable a local sidecar. Always instruct the user to enable **`Preheat 5h Quota Window`** in `[Open Automations Dashboard](sidecar://dashboard)`.
 
-3. **Antigravity**
-   - **#1 — Native Antigravity Scheduled Automation**: Create `~/.gemini/config/sidecars/preheat-quota/sidecar.json` via `scripts/install_schedule.py --provider antigravity --backend antigravity` (uses `"builtin": "schedule"`, `CRON_TZ=<IANA>`, `--reuse-conversation`, `"restart_policy": "always"`).
-   - **Guardrail**: Never edit `user_config.json` to auto-enable the automation. Always instruct the user to enable **`Preheat 5h Quota Window`** in the Automations dashboard (`[Open Automations Dashboard](sidecar://dashboard)`).
+3. **Codex**
+   - **#1 (Cloud, Sleep-Proof) — Codex Cloud / ChatGPT Scheduled Task**: Runs on OpenAI's cloud (`chatgpt.com` → **Scheduled** / Codex Cloud) while your laptop is closed. Run `install_schedule.py --provider codex --backend codex-cloud` to output the exact schedule and prompt. **Verification note:** Because OpenAI has occasionally separated standard ChatGPT chat limits from Codex limits across tiers, tell the user to confirm once at `chatgpt.com/codex/settings/usage` after the first cloud run that the Codex 5-hour timer started.
+   - **#2 (Local, Always-On Machine) — Native Codex App Automation**: Create `~/.codex/automations/preheat/automation.toml` via `scripts/install_schedule.py --provider codex --backend codex-app` (requires computer awake + Codex App running).
+   - **#3 (Local / Always-On Server / VPS) — OS Scheduler (`launchd` / `cron` / Task Scheduler)** via `scripts/install_schedule.py --provider codex --backend <launchd|cron|windows-task>`: Runs headless `codex exec` from `~/.preheat/workdir` (most reliable fallback if Codex Cloud scheduled triggers aren't available on the user's tier).
 
 ### Always Dry-Run First When Installing Local Files
 
-Before writing local scheduler files, you may preview with `--dry-run`:
+Before writing local scheduler files, preview with `--dry-run`:
 
 ```bash
 python3 <skill_dir>/scripts/install_schedule.py \
   --provider <claude|codex|antigravity> \
-  --backend <launchd|cron|codex-app|antigravity|claude-cloud|windows-task> \
+  --backend <claude-cloud|antigravity-cloud|codex-cloud|antigravity|codex-app|launchd|cron|windows-task> \
   --time <HH:MM> \
   --days <1-5|0-6|...> \
   --timezone <IANA_TZ> \

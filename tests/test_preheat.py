@@ -356,6 +356,26 @@ class TestInstallSchedule(unittest.TestCase):
         self.assertIn('\\"Reply with OK.\\"', out["install_command"])
         self.assertIn("/SC WEEKLY /D MON,TUE,WED,THU,FRI /ST 05:30", out["install_command"])
 
+    def test_cloud_first_backends_all_providers(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            report = de.collect_report(home=home, check_cli=False)
+            self.assertEqual(report["providers"]["claude"]["recommended_backends"][0], "claude-cloud")
+            self.assertEqual(report["providers"]["antigravity"]["recommended_backends"][0], "antigravity-cloud")
+            self.assertEqual(report["providers"]["codex"]["recommended_backends"][0], "codex-cloud")
+
+            cc = ins.install_schedule("claude", "claude-cloud", 5, 30, [1, 2, 3, 4, 5], "UTC", ins.DEFAULT_PROMPT, None, home, True)
+            self.assertTrue(cc["works_when_laptop_asleep"])
+            self.assertFalse(cc["repository_required"])
+
+            ag = ins.install_schedule("antigravity", "antigravity-cloud", 5, 30, [1, 2, 3, 4, 5], "America/Sao_Paulo", ins.DEFAULT_PROMPT, None, home, True)
+            self.assertTrue(ag["works_when_laptop_asleep"])
+            self.assertEqual(ag["cron_tz"], "CRON_TZ=America/Sao_Paulo 30 5 * * 1-5")
+
+            cx = ins.install_schedule("codex", "codex-cloud", 5, 30, [1, 2, 3, 4, 5], "UTC", ins.DEFAULT_PROMPT, None, home, True)
+            self.assertTrue(cx["works_when_laptop_asleep"])
+            self.assertIn("BYDAY=MO,TU,WE,TH,FR", cx["rrule"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -28,7 +28,7 @@ WITH PREHEAT (1 tiny ping at 05:30 = half of 5h window before 08:00):
 1. **Checks your plan** — verifies you're actually on a rolling-window subscription (and exits cleanly on pay-as-you-go API, Bedrock/Vertex, or Workspace shared-quota plans so you never waste credits).
 2. **Learns when you start work** — inspects *timestamps only* (never prompt text!) from your local session history, filters out late-night coding past midnight, and applies the **half-window rule**:
    `preheat_time = workday_start − (window_hours / 2)`
-3. **Schedules natively** — sets up a minimal morning warm-up ping using each platform's **native scheduler first**, with local `launchd` / `cron` / Windows Task Scheduler fallback.
+3. **Schedules cloud-first** — prefers **cloud-hosted native schedulers first** so your 5:30 AM warm-up fires even while your laptop is closed/asleep, falling back to local automations or OS `launchd` / `cron` / Windows Task Scheduler only for always-on machines.
 
 ---
 
@@ -93,15 +93,18 @@ Before touching any scheduler, `preheat` inspects your environment (`scripts/det
 - **Half-window math**: Computes `workday_start − (window_hours / 2)` rounded cleanly to 5 minutes, plus predicts your exact mid-morning reset time, cron expression, `CRON_TZ`, and RFC 5545 `RRULE`.
 - **Smart workday detection**: Defaults to `Mon–Fri` and automatically includes Saturday/Sunday if you regularly code on weekends.
 
-#### Stage 3 — Native-First Scheduling
+#### Stage 3 — Cloud-First, Native-First Scheduling
 
-| Platform | #1 Native Scheduler (Recommended) | Local OS Fallback |
+A local `cron` or Desktop App schedule won't fire at 5:30 AM if your laptop lid is closed (and catching up at 8:00 AM defeats the purpose). **`preheat` defaults to cloud-hosted native schedulers first:**
+
+| Platform | #1 Cloud Scheduler (Laptop Closed / Asleep) | Local / Always-On Machine Fallback |
 | :--- | :--- | :--- |
-| **Claude Code** *(primary focus)* | **Cloud Scheduled Task** (`RemoteTrigger` / `/schedule` → `claude.ai/code/scheduled`) — fires even when your **laptop lid is closed**! Also supports **Claude Desktop Scheduled Tasks**. | macOS `launchd` / Linux `cron` / Windows Task Scheduler running `claude -p "Reply with OK." --model haiku --max-turns 1 --no-session-persistence` |
-| **Codex** | **Codex App Automation** (`~/.codex/automations/preheat/automation.toml` with RFC 5545 `RRULE`) | macOS `launchd` / Linux `cron` / Windows Task Scheduler running headless `codex exec` |
-| **Antigravity** | **Antigravity Scheduled Automation** (`~/.gemini/config/sidecars/preheat-quota/sidecar.json` with `CRON_TZ` + `--reuse-conversation`, enabled by you in the Automations dashboard) | macOS `launchd` / Linux `cron` / Windows Task Scheduler running `agy` |
+| **Claude Code** *(primary focus)* | **Cloud Scheduled Task** (`RemoteTrigger` / `/schedule` → `claude.ai/code/scheduled`) — runs on Anthropic cloud, shares your Pro/Max 5h pool, **no repo required**. | Claude Desktop Scheduled Task, or `launchd` / `cron` / Task Scheduler running `claude -p "Reply with OK." --model haiku --max-turns 1 --no-session-persistence` |
+| **Antigravity** | **Cloud Automation (Hosted Remote Agents)** on Antigravity Web (`antigravity.google`) — included on personal **Google AI Pro & Ultra** (the exact plans with 5h resets!). | Local `sidecar.json` (`~/.gemini/config/sidecars/preheat-quota/sidecar.json` with `CRON_TZ` + `--reuse-conversation`), or OS `launchd`/`cron` |
+| **Codex** | **Codex Cloud / ChatGPT Scheduled Task** (`chatgpt.com` → Scheduled) — runs on OpenAI cloud *(verify once at `chatgpt.com/codex/settings/usage` that your tier shares the Codex 5h timer)*. | Codex App Automation (`~/.codex/automations/preheat/automation.toml`), or headless `codex exec` via `cron`/`launchd` on an always-on machine or VPS |
 
-> **Why not Claude Code `/loop`?** Session-scoped `/loop` / `CronCreate` tasks stop when your terminal closes and auto-expire after 3 days. `preheat` always uses persistent Cloud Scheduled Tasks, Desktop Scheduled Tasks, or OS schedulers instead.
+> **Why not Claude Code `/loop`?** Session-scoped `/loop` / `CronCreate` tasks stop when your terminal closes and auto-expire after 3 days.
+> **Why not GitHub Actions + API keys?** `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, and `GEMINI_API_KEY` bill per token on API plans and do **not** start your consumer subscription's 5-hour rolling window.
 
 ---
 
@@ -152,7 +155,14 @@ python3 skills/preheat/scripts/install_schedule.py --uninstall --provider all
 No. `preheat` strictly uses your own authenticated official CLI or built-in platform scheduler to send one standard prompt (either `"Reply with OK."` or a morning check-in you choose) within your provider's normal documented quota mechanics.
 
 **What if my laptop is asleep at 5:30 AM?**
-For **Claude Code**, use **Cloud Scheduled Tasks** (`RemoteTrigger` / `/schedule`) — Anthropic's cloud runs the warm-up even while your laptop is completely shut down. For local macOS `launchd` jobs on a plugged-in Mac, `launchd` fires on wake or can be paired with `pmset repeat wakeorpoweron`.
+`preheat` prefers **cloud-hosted native schedulers** first so your laptop can stay completely closed:
+- **Claude Code**: **Cloud Scheduled Tasks** (`RemoteTrigger` / `/schedule` at `claude.ai/code/scheduled`) — works on Pro, Max, Team, and Enterprise with no repo required.
+- **Antigravity**: **Cloud Automations (Hosted Remote Agents)** on Antigravity Web (`antigravity.google`) — included on personal Google AI Pro & Ultra.
+- **Codex**: **Codex Cloud / ChatGPT Scheduled Tasks** on `chatgpt.com` (verify once at `chatgpt.com/codex/settings/usage`, or run `codex exec` via `cron` on an always-on machine/VPS).
+*(For local macOS `launchd` jobs on a plugged-in Mac, you can also pair it with `pmset repeat wakeorpoweron`.)*
+
+**Can I run this in GitHub Actions instead?**
+No — GitHub Actions workflows use API keys (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`), which are pay-as-you-go and do **not** start consumer subscription 5-hour rolling windows. Use each platform's built-in cloud scheduler instead.
 
 **Will this eat into my weekly quota?**
 The default ping uses `"Reply with OK."` from an empty `~/.preheat/workdir` (and `--model haiku --max-turns 1 --no-session-persistence` on Claude Code CLI), consuming virtually zero tokens per day.

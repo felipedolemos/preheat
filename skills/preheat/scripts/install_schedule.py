@@ -2,13 +2,15 @@
 """Stage 3: Native + OS schedule installer, status inspector, and uninstaller for Preheat.
 
 Supports:
-  - claude-cloud   : Prints native Claude Code `/schedule` / `RemoteTrigger` setup payload
-  - antigravity    : Writes ~/.gemini/config/sidecars/preheat-quota/sidecar.json
-                     (NEVER modifies user_config.json; instructs user to enable in dashboard)
-  - codex-app      : Writes ~/.codex/automations/preheat/automation.toml (RFC 5545 RRULE)
-  - launchd        : macOS native LaunchAgent (~/Library/LaunchAgents/dev.preheat.<provider>.plist)
-  - cron           : Managed crontab entry tagged with `# preheat:<provider>`
-  - windows-task   : Prints Windows Task Scheduler (`schtasks` / PowerShell) setup command
+  - claude-cloud      : Prints native Claude Code `/schedule` / `RemoteTrigger` setup payload (sleep-proof)
+  - antigravity-cloud : Prints native Antigravity Web Cloud Automation / Remote Agent setup payload (sleep-proof)
+  - codex-cloud       : Prints native Codex Cloud / ChatGPT Scheduled Task setup payload (sleep-proof)
+  - antigravity       : Writes ~/.gemini/config/sidecars/preheat-quota/sidecar.json (local, always-on machine)
+                        (NEVER modifies user_config.json; instructs user to enable in dashboard)
+  - codex-app         : Writes ~/.codex/automations/preheat/automation.toml (local, always-on machine)
+  - launchd           : macOS native LaunchAgent (~/Library/LaunchAgents/dev.preheat.<provider>.plist)
+  - cron              : Managed crontab entry tagged with `# preheat:<provider>`
+  - windows-task      : Prints Windows Task Scheduler (`schtasks` / PowerShell) setup command
 
 Supports --dry-run, --status, and --uninstall for clean, reversible management.
 """
@@ -40,7 +42,16 @@ from detect_env import detect_iana_timezone, find_binary  # noqa: E402
 DEFAULT_PROMPT = "Preheat check-in: reply with OK and take no other actions."
 CLI_DEFAULT_PROMPT = "Reply with OK."
 PROVIDERS = ("claude", "codex", "antigravity")
-BACKENDS = ("claude-cloud", "antigravity", "codex-app", "launchd", "cron", "windows-task")
+BACKENDS = (
+    "claude-cloud",
+    "antigravity-cloud",
+    "codex-cloud",
+    "antigravity",
+    "codex-app",
+    "launchd",
+    "cron",
+    "windows-task",
+)
 
 
 def preheat_root(home: Path) -> Path:
@@ -235,17 +246,81 @@ def build_claude_cloud_payload(
     cron_expr = f"{minute} {hour} * * {cron_days}"
     return {
         "backend": "claude-cloud",
+        "execution_location": "cloud",
+        "works_when_laptop_asleep": True,
         "name": "Preheat 5h Quota Window",
         "cron": cron_expr,
         "timezone": tz_name,
         "prompt": prompt,
         "recommended_model": "haiku",
+        "repository_required": False,
         "slash_command": f'/schedule "{prompt}" --cron "{cron_expr}"',
         "dashboard_url": "https://claude.ai/code/scheduled",
         "note": (
-            "Claude Code Cloud Scheduled Tasks run on Anthropic infrastructure even while your laptop is closed. "
+            "Claude Code Cloud Scheduled Tasks run on Anthropic infrastructure even while your laptop is closed, "
+            "share your Pro/Max/Team 5-hour quota pool, and do not require attaching a GitHub repo. "
             "Use the built-in RemoteTrigger tool inside Claude Code (if available), run the /schedule command above, "
             "or create it at https://claude.ai/code/scheduled."
+        ),
+    }
+
+
+def build_antigravity_cloud_payload(
+    hour: int,
+    minute: int,
+    days: list[int],
+    tz_name: str,
+    prompt: str,
+) -> dict[str, Any]:
+    cron_days = format_cron_days(days)
+    cron_expr = f"{minute} {hour} * * {cron_days}"
+    cron_tz = f"CRON_TZ={tz_name} {cron_expr}"
+    return {
+        "backend": "antigravity-cloud",
+        "execution_location": "cloud",
+        "works_when_laptop_asleep": True,
+        "name": "Preheat 5h Quota Window",
+        "cron": cron_expr,
+        "cron_tz": cron_tz,
+        "timezone": tz_name,
+        "prompt": prompt,
+        "dashboard_url": "https://antigravity.google",
+        "note": (
+            "Antigravity Cloud Automations run inside Google-managed Hosted Remote Agents (included on personal "
+            "Google AI Pro and Google AI Ultra — the exact plans with 5-hour rolling resets), so they fire even "
+            "when your laptop is closed. Create this schedule in Antigravity Web (https://antigravity.google) "
+            "via the Automations tab or `/automation`."
+        ),
+    }
+
+
+def build_codex_cloud_payload(
+    hour: int,
+    minute: int,
+    days: list[int],
+    tz_name: str,
+    prompt: str,
+) -> dict[str, Any]:
+    cron_days = format_cron_days(days)
+    cron_expr = f"{minute} {hour} * * {cron_days}"
+    rrule = build_rrule(days, hour, minute)
+    return {
+        "backend": "codex-cloud",
+        "execution_location": "cloud",
+        "works_when_laptop_asleep": True,
+        "name": "Preheat 5h Quota Window",
+        "time": f"{hour:02d}:{minute:02d}",
+        "cron": cron_expr,
+        "rrule": rrule,
+        "timezone": tz_name,
+        "prompt": prompt,
+        "dashboard_url": "https://chatgpt.com",
+        "usage_verification_url": "https://chatgpt.com/codex/settings/usage",
+        "note": (
+            "Create a recurring Scheduled Task on OpenAI cloud (ChatGPT Web -> Scheduled / Codex Cloud) so it "
+            "fires while your laptop is asleep. After the first run, verify once at "
+            "https://chatgpt.com/codex/settings/usage that your Codex 5-hour countdown started; if your tier "
+            "keeps general chat and Codex buckets separate, run `codex exec` on an always-on machine or VPS."
         ),
     }
 
@@ -334,6 +409,12 @@ def install_schedule(
 ) -> dict[str, Any]:
     if backend == "claude-cloud":
         return build_claude_cloud_payload(hour, minute, days, tz_name, prompt)
+
+    if backend == "antigravity-cloud":
+        return build_antigravity_cloud_payload(hour, minute, days, tz_name, prompt)
+
+    if backend == "codex-cloud":
+        return build_codex_cloud_payload(hour, minute, days, tz_name, prompt)
 
     if backend == "windows-task":
         return build_windows_task_instructions(provider, hour, minute, days, prompt, model=model)
@@ -546,8 +627,10 @@ def inspect_status(home: Path, skip_system_calls: bool = False) -> dict[str, Any
         "local_schedules": entries,
         "recent_runs": recent_runs,
         "note": (
-            "Cloud-hosted Claude Code Scheduled Tasks are managed on Anthropic cloud "
-            "(check via `/schedule` or https://claude.ai/code/scheduled)."
+            "Cloud-hosted schedules are managed in each provider's web dashboard: "
+            "Claude Code (https://claude.ai/code/scheduled or `/schedule`), "
+            "Antigravity Web Automations (https://antigravity.google), and "
+            "ChatGPT / Codex Scheduled Tasks (https://chatgpt.com)."
         ),
     }
 

@@ -262,7 +262,7 @@ def inspect_codex(home: Path, os_name: str) -> dict[str, Any]:
         "eligibility_hint": eligibility,
         "reason": reason,
         "needs_user_confirmation": True,
-        "recommended_backends": ["codex-app", os_scheduler_backend(os_name)],
+        "recommended_backends": ["codex-cloud", "codex-app", os_scheduler_backend(os_name)],
     }
 
 
@@ -304,7 +304,7 @@ def inspect_antigravity(home: Path, os_name: str) -> dict[str, Any]:
         "eligibility_hint": eligibility,
         "reason": reason,
         "needs_user_confirmation": True,
-        "recommended_backends": ["antigravity", os_scheduler_backend(os_name)],
+        "recommended_backends": ["antigravity-cloud", "antigravity", os_scheduler_backend(os_name)],
     }
 
 
